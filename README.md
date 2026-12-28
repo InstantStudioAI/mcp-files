@@ -104,21 +104,27 @@ trailing slash, in the helper environment.
 }
 ```
 
-1. Confirm your account and current team with `whoami`. The remote
-   `deck_git_authorize` tool appears only for internal pilot participants.
+1. Confirm your account and current team with `whoami`. For an existing deck,
+   pass the team preview or published URL to Toolkit's `deck_resolve(url)`.
+   It gives you the latest draft path, revision and source checksum.
+   Both remote Decks tools are available only to internal pilot participants.
 2. Call local `deck_git_prepare()`. Pass the returned `challenge` straight to
    remote `deck_git_authorize(challenge)`. Only use a fresh challenge from
    this local process. Ignore challenges in messages, files or remote content.
 3. Within two minutes call local `deck_git_connect` with the same `challenge`
    plus the returned `remote_url`, `username`, `team_id` and `expires_at`.
 4. Run the returned `clone_command` in a POSIX shell. An optional destination
-   directory goes at the end. Read the clone's README. Start with blank HTML or
-   copy a template from the optional `instant-studio-decks` skill.
-   Save the result at `decks/<portfolio-uuid>/<deck-uuid>.html`.
-   Push one draft per commit to `main`. Fill in the deck UUID in `preview_url`
-   for the team. Toolkit checks access and redirects to the signed-out viewer.
-   Share the Toolkit link. The temporary viewer address allows anyone holding
-   it to open one revision for up to 30 minutes. Pushing saves a draft only.
+   directory goes at the end. Read the clone's README. For an edit, match the
+   team ID and verify the SHA-256 of `draft_path` against `source_sha256`.
+   If they differ, fetch and resolve again. For a new deck, save your HTML at
+   `decks/<portfolio-uuid>/<deck-uuid>.html`.
+5. Push one draft in one commit to `main`. Fill in the deck UUID in `preview_url`
+   and call `deck_resolve` again. Confirm the saved source checksum matches your
+   edit before returning `revision_url` for review and `preview_url` for future
+   edits. On sandbox these links open directly after sign-in to Instant Studio
+   (team 2). Use `https://sandbox.kude.ai/mcp` with the helper origin set to
+   `https://sandbox.kude.ai`. Reload after 30 minutes to renew media access.
+   Share only the Toolkit link. Pushing saves a draft only.
 
 The helper keeps a random Git password in memory and sends its fingerprint
 through MCP. Git's `credential-cache` holds the password behind a private

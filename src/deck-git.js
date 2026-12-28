@@ -102,5 +102,5 @@ export async function connectGit({ challenge, remote_url, username, expires_at, 
   const command = ["git clone", ...options.map((s) => "--config " + quote(s)), "--", quote(remote_url)].join(" ");
   return { clone_command: command, expires_at, team_id, drafts: "decks/<portfolio-uuid>/<deck-uuid>.html",
     preview_url: entry.host + "/decks/<deck-uuid>/preview",
-    instructions: "New clone: append an unused destination directory to clone_command. Existing clone with the same account and team: git pull --ff-only. Read README.md. Write HTML from scratch or copy a starter from the optional instant-studio-decks skill. Push one draft in one commit to main. Return preview_url with the deck UUID substituted for <deck-uuid>. Never force push. Reconnect after expiry." };
+    instructions: "For a deck link, call Toolkit deck_resolve(url) and match team_id. Append an unused directory to clone_command or fast-forward a clean main for the same account and team. Read README.md. Edit the resolved draft_path after checking source_sha256, or create a new HTML deck. Push one draft in one commit to main. Never force push. Resolve the team preview_url with the deck UUID substituted for <deck-uuid> to verify the saved draft and return revision_url. Reconnect after expiry." };
 }

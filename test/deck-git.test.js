@@ -66,6 +66,7 @@ test("only a matching fresh challenge can populate the private, path-scoped Git 
   assert.equal((await call("deck_git_connect", params)).isError, true);
   assert.equal(result.structuredContent.drafts, "decks/<portfolio-uuid>/<deck-uuid>.html");
   assert.equal(result.structuredContent.preview_url, origin + "/decks/<deck-uuid>/preview");
+  assert.match(result.structuredContent.instructions, /deck_resolve\(url\).*draft_path.*revision_url/);
   assert.match(result.structuredContent.clone_command, /credential.useHttpPath=true/);
   assert.match(result.structuredContent.clone_command, /http.followRedirects=false/);
   const get = (team) => run("get", "protocol=https\nhost=pilot.example.org\npath=deck-git/" + team + "/drafts.git\nusername=decks-19\n\n").stdout;
