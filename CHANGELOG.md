@@ -3,6 +3,13 @@
 All notable changes are documented here. This project follows
 [Semantic Versioning](https://semver.org).
 
+## 0.4.0 — 2026-12-29
+
+- Added opt-in Decks Git access through `deck_git_prepare` and
+  `deck_git_connect` for the macOS and Linux pilot. The default tool list
+  remains upload-only. The pilot helper returns the HTML draft path and
+  the team preview URL pattern.
+
 ## 0.3.0 — 2026-11-26
 
 - `upload_file` takes an optional **`lookup_url`** (the remote `asset_upload` now

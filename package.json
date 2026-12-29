@@ -1,7 +1,7 @@
 {
   "name": "@instantstudio/mcp-files",
-  "version": "0.3.0",
-  "description": "Local stdio MCP helper that uploads a file from the user's disk to InstantStudio via a short upload URL — the bytes never pass through the model.",
+  "version": "0.4.0",
+  "description": "Local MCP helper for InstantStudio file uploads and optional Decks Git access.",
   "type": "module",
   "bin": {
     "instantstudio-files": "src/index.js"

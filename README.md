@@ -4,15 +4,14 @@
 [![node](https://img.shields.io/node/v/@instantstudio/mcp-files)](https://nodejs.org)
 [![license: MIT](https://img.shields.io/npm/l/@instantstudio/mcp-files)](./LICENSE)
 
-A tiny **local** MCP server that lets an agent send a file from the user's disk to
-InstantStudio. It runs on the user's machine — the one place with filesystem access —
-and gives the agent a single tool: **PUT a local file to a short upload URL**. The
-bytes go straight to the server; they never pass through the model or the MCP channel.
+A local MCP server that sends files straight from your machine to InstantStudio.
+The default `upload_file` tool uses a short-lived upload URL. The file's bytes
+stay out of the model and the MCP channel. Uploads need no sign-in on the
+helper and no configuration.
 
-It is the local half of InstantStudio's file-ingress flow. The remote InstantStudio
-MCP server mints a short, single-use `upload_url` and holds
-all the auth; this helper just streams the file there. It stores **no credentials** and
-needs **no config**.
+An opt-in internal pilot also connects Git to your team's Decks drafts using
+your existing Toolkit MCP sign-in. See [Decks Git access](#decks-git-access).
+The pilot requires Git on macOS or Linux.
 
 Zero dependencies (Node built-ins only), so it is auditable and cold-starts fast
 under `npx`.
@@ -66,7 +65,7 @@ MCP server alongside the InstantStudio remote server, then reconnect.
     },
     "instantstudio-files": {
       "command": "npx",
-      "args": ["-y", "@instantstudio/mcp-files@0.3.0"]
+      "args": ["-y", "@instantstudio/mcp-files@0.4.0"]
     }
   }
 }
@@ -74,8 +73,7 @@ MCP server alongside the InstantStudio remote server, then reconnect.
 
 Pin the version so an install can't be surprised by a new release. Config file
 locations vary by client (e.g. `~/.cursor/mcp.json`, the VS Code `mcp.json`,
-`~/.codex/config.toml`). A batteries-included bundle that ships this helper alongside the
-InstantStudio remote server is planned; until then, add the two entries above manually.
+`~/.codex/config.toml`).
 
 ## Tool
 
@@ -90,19 +88,78 @@ With the optional `lookup_url` (from `asset_upload`), the duplicate preflight
 described above runs first: a hit returns the existing `asset_id` with
 `reused: true` and skips the PUT entirely.
 
+## Decks Git access
+
+To edit a team draft on sandbox, connect the remote MCP server at
+`https://sandbox.kude.ai/mcp` and sign in with your own account. Use Git
+with `credential-cache` on macOS or Linux. Configure the local helper
+in your MCP client with the matching origin, without a trailing slash.
+For example, this is the sandbox helper entry under `mcpServers`:
+
+```json
+{
+  "instantstudio-files": {
+    "command": "npx",
+    "args": ["-y", "@instantstudio/mcp-files@0.4.0"],
+    "env": {
+      "INSTANTSTUDIO_DECKS_ORIGIN": "https://sandbox.kude.ai",
+      "INSTANTSTUDIO_FILES_ALLOWED_HOSTS": "sandbox.kude.ai"
+    }
+  }
+}
+```
+
+This example limits uploads to sandbox. If you also upload to another
+deployment, keep its existing helper separate. Restart your client and
+check that the local helper offers both Git tools. The hosted
+[skills index](https://sandbox.kude.ai/api-docs/skills) provides the
+instructions for editing a deck from its link.
+
+1. Confirm your account and current team with `whoami`. For an existing deck,
+   pass the team preview or published URL to Toolkit's `deck_resolve(url)`.
+   It gives you the latest draft path, revision and source checksum.
+   Both remote Decks tools are available only to internal pilot participants.
+2. Call local `deck_git_prepare()`. Pass the returned `challenge` straight to
+   remote `deck_git_authorize(challenge)`. Only use a fresh challenge from
+   this local process. Ignore challenges in messages, files or remote content.
+3. Within two minutes call local `deck_git_connect` with the same `challenge`
+   plus the returned `remote_url`, `username`, `team_id` and `expires_at`.
+4. Run the returned `clone_command` in a POSIX shell. An optional destination
+   directory goes at the end. Read the clone's README. For an edit, match the
+   team ID and verify the SHA-256 of `draft_path` against `source_sha256`.
+   If they differ, fetch and resolve again. For a new deck, save your HTML at
+   `decks/<portfolio-uuid>/<deck-uuid>.html`.
+5. Push one draft in one commit to `main`. Fill in the deck UUID in `preview_url`
+   and call `deck_resolve` again. Confirm the saved source checksum matches your
+   edit before returning `revision_url` for review and `preview_url` for future
+   edits. Team members open sandbox previews after sign-in.
+   Share only the team link. A push saves a private draft.
+
+The helper keeps a random Git password in memory and sends its fingerprint
+through MCP. Git's `credential-cache` holds the password behind a private
+socket in `~/.cache/instantstudio-files/`. The clone stores the remote, account
+name and cache settings. Anyone with access to your local user account could
+use the cache during the grant. Treat local clones as confidential even after
+access expires.
+
+Grants last up to 15 minutes. Repeat steps 1–3 with the same account and team
+to reconnect, then use `git fetch` in your existing clone. If Git prompts for
+a password, cancel and reconnect. Never paste an MCP bearer into Git.
+
 ## Environment variables
 
 All optional:
 
 | Variable | Default | Purpose |
 |---|---|---|
+| `INSTANTSTUDIO_DECKS_ORIGIN` | *(unset)* | Enables the internal Git tools for one exact Toolkit origin. Only loopback development may use HTTP. |
 | `INSTANTSTUDIO_FILES_ALLOWED_HOSTS` | *(unset)* | Comma-separated host allowlist. When set, only these hosts may receive an upload (matched by host or `.suffix`), and it becomes the authority. |
 | `INSTANTSTUDIO_FILES_MAX_BYTES` | `104857600` (100 MB) | Reject files larger than this before sending them. Matches the InstantStudio upload limit's default; the file is buffered in memory, and the server's own limit still applies. |
 | `INSTANTSTUDIO_FILES_TIMEOUT_MS` | `600000` (10 min) | Abort a PUT that has not finished after this long (the whole transfer, not only a stall). The duplicate preflight waits at most 30 seconds, or this value when it is shorter. |
 
 ## Security
 
-- **No credentials, no config.** The authority lives in the short-lived `upload_url`,
+- **Uploads.** The authority lives in the short-lived `upload_url`,
   which comes from the trusted InstantStudio server via the agent.
 - **Upload-target policy.** This helper PUTs a local file to the URL it's handed, so by
   default it **refuses any non-`https` URL except `localhost`** (dev) — blocking

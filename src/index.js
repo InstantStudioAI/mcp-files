@@ -1,16 +1,13 @@
 #!/usr/bin/env node
-// instantstudio-files — a local stdio MCP server exposing ONE tool, upload_file:
-// PUT a local file's bytes to a short upload URL that the remote InstantStudio
-// MCP server minted (via asset_upload). It runs on the user's machine (the one
-// place with filesystem access) so files on disk reach InstantStudio without
-// their bytes passing through the model or the MCP channel. It holds NO
-// credentials and needs NO config: the upload_url carries all the authority.
+// Local uploads, plus optional draft-only Git access for the Decks pilot.
+// Git verifiers are ephemeral and never travel over the MCP channel.
 //
 // Deliberately zero-dependency: the MCP stdio transport is newline-delimited
 // JSON-RPC 2.0, and the surface we need (initialize / tools/list / tools/call /
 // ping) is small and stable. Keeping the dependency tree empty keeps this
 // npx-distributed, filesystem-touching helper auditable and its cold start fast.
 
+import { connectGit, prepareGit, deckGitTools } from "./deck-git.js";
 import { createInterface } from "node:readline";
 import { readFileSync } from "node:fs";
 import { uploadFile, hostAllowlistConfigured, ToolError } from "./lib.js";
@@ -28,6 +25,7 @@ if (!hostAllowlistConfigured()) {
   );
 }
 
+const deckGitEnabled = Boolean(process.env.INSTANTSTUDIO_DECKS_ORIGIN);
 const TOOLS = [
   {
     name: "upload_file",
@@ -51,7 +49,8 @@ const TOOLS = [
       },
       required: ["path", "upload_url"]
     }
-  }
+  },
+  ...(deckGitEnabled ? deckGitTools : [])
 ];
 
 function send(message) {
@@ -67,6 +66,8 @@ function replyError(id, code, message) {
 }
 
 async function runTool(name, args) {
+  if (deckGitEnabled && name === "deck_git_prepare") return prepareGit();
+  if (deckGitEnabled && name === "deck_git_connect") return connectGit(args);
   switch (name) {
     case "upload_file":
       return uploadFile(args?.path, args?.upload_url, args?.lookup_url);
