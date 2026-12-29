@@ -65,7 +65,7 @@ MCP server alongside the InstantStudio remote server, then reconnect.
     },
     "instantstudio-files": {
       "command": "npx",
-      "args": ["-y", "@instantstudio/mcp-files@0.3.0"]
+      "args": ["-y", "@instantstudio/mcp-files@0.4.0"]
     }
   }
 }
@@ -73,8 +73,7 @@ MCP server alongside the InstantStudio remote server, then reconnect.
 
 Pin the version so an install can't be surprised by a new release. Config file
 locations vary by client (e.g. `~/.cursor/mcp.json`, the VS Code `mcp.json`,
-`~/.codex/config.toml`). A batteries-included bundle that ships this helper alongside the
-InstantStudio remote server is planned; until then, add the two entries above manually.
+`~/.codex/config.toml`).
 
 ## Tool
 
@@ -91,18 +90,30 @@ described above runs first: a hit returns the existing `asset_id` with
 
 ## Decks Git access
 
-The internal pilot uses this checkout. The published 0.3.0 upload helper does
-not include these tools. Keep the remote Toolkit MCP connection and run this
-local server from source. Use your deployment's exact HTTPS origin, without a
-trailing slash, in the helper environment.
+To edit a team draft on sandbox, connect the remote MCP server at
+`https://sandbox.kude.ai/mcp` and sign in with your own account. Use Git
+with `credential-cache` on macOS or Linux. Configure the local helper
+in your MCP client with the matching origin, without a trailing slash.
+For example, this is the sandbox helper entry under `mcpServers`:
 
 ```json
 {
-  "command": "node",
-  "args": ["/absolute/path/to/mcp-files/src/index.js"],
-  "env": { "INSTANTSTUDIO_DECKS_ORIGIN": "https://toolkit.instantstudio.ai" }
+  "instantstudio-files": {
+    "command": "npx",
+    "args": ["-y", "@instantstudio/mcp-files@0.4.0"],
+    "env": {
+      "INSTANTSTUDIO_DECKS_ORIGIN": "https://sandbox.kude.ai",
+      "INSTANTSTUDIO_FILES_ALLOWED_HOSTS": "sandbox.kude.ai"
+    }
+  }
 }
 ```
+
+This example limits uploads to sandbox. If you also upload to another
+deployment, keep its existing helper separate. Restart your client and
+check that the local helper offers both Git tools. The hosted
+[skills index](https://sandbox.kude.ai/api-docs/skills) provides the
+instructions for editing a deck from its link.
 
 1. Confirm your account and current team with `whoami`. For an existing deck,
    pass the team preview or published URL to Toolkit's `deck_resolve(url)`.
@@ -121,10 +132,8 @@ trailing slash, in the helper environment.
 5. Push one draft in one commit to `main`. Fill in the deck UUID in `preview_url`
    and call `deck_resolve` again. Confirm the saved source checksum matches your
    edit before returning `revision_url` for review and `preview_url` for future
-   edits. On sandbox these links open directly after sign-in to Instant Studio
-   (team 2). Use `https://sandbox.kude.ai/mcp` with the helper origin set to
-   `https://sandbox.kude.ai`. Reload after 30 minutes to renew media access.
-   Share only the Toolkit link. Pushing saves a draft only.
+   edits. Team members open sandbox previews after sign-in.
+   Share only the team link. A push saves a private draft.
 
 The helper keeps a random Git password in memory and sends its fingerprint
 through MCP. Git's `credential-cache` holds the password behind a private

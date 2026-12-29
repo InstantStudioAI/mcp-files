@@ -3,7 +3,7 @@
 All notable changes are documented here. This project follows
 [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.4.0 — 2026-12-29
 
 - Added opt-in Decks Git access through `deck_git_prepare` and
   `deck_git_connect` for the macOS and Linux pilot. The default tool list

@@ -1,6 +1,6 @@
 {
   "name": "@instantstudio/mcp-files",
-  "version": "0.4.0-pilot.0",
+  "version": "0.4.0",
   "description": "Local MCP helper for InstantStudio file uploads and optional Decks Git access.",
   "type": "module",
   "bin": {
