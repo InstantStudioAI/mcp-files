@@ -8,7 +8,7 @@
 // npx-distributed, filesystem-touching helper auditable and its cold start fast.
 
 import { connectGit, prepareGit, deckGitTools } from "./deck-git.js";
-import { project, setup, checkApproval } from "./project.js";
+import { project, projectFromLink, setup, checkApproval } from "./project.js";
 import { pushTool, push } from "./workspace.js";
 import { createInterface } from "node:readline";
 import { readFileSync } from "node:fs";
@@ -23,12 +23,13 @@ const [action, ...params] = process.argv.slice(2);
 let profile;
 if (["presentations", "disconnect", "workspace"].includes(action)) {
   try {
-    if (params.length !== 3) throw new ToolError("Use the setup command from Presentations.");
-    profile = project(...params);
     if (action !== "workspace") {
-      await setup(profile, version, action === "disconnect");
+      if (params.length !== 1) throw new ToolError("Use the link from the user's Presentations prompt.");
+      await setup(projectFromLink(params[0]), version, action === "disconnect");
       process.exit(0);
     }
+    if (params.length !== 3) throw new ToolError("Use the approved Presentations project.");
+    profile = project(...params);
     await checkApproval(profile);
     process.env.INSTANTSTUDIO_DECKS_ORIGIN = profile.origin;
   } catch (e) {

@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mkdtemp, mkdir, rm, readFile, writeFile, readdir } from "node:fs/promises";
-import { project, identity, install, revoke, checkApproval } from "../src/project.js";
+import { project, projectFromLink, identity, install, revoke, checkApproval } from "../src/project.js";
 import { connectGit, prepareGit } from "../src/deck-git.js";
 import { push } from "../src/workspace.js";
 
@@ -29,12 +29,18 @@ async function fixture(t) {
   return project(origin, "47", fingerprint);
 }
 
-test("no automated enrollment, arbitrary path or host, or workspace takeover", { skip }, async t => {
+test("setup accepts only the project link and refuses unrelated paths or workspace takeover", { skip }, async t => {
   const profile = await fixture(t);
   const child = spawnSync(process.execPath, [server, "presentations", origin, "47", fingerprint],
-    { encoding: "utf8", input: "connect\n" });
+    { encoding: "utf8", input: "" });
   assert.equal(child.status, 1);
-  assert.match(child.stderr, /interactive terminal/);
+  assert.match(child.stderr, /Presentations prompt/);
+  const link = origin + "/mcp.md#presentations-47-" + fingerprint;
+  assert.deepEqual(projectFromLink(link), profile);
+  for (const bad of [origin + "/mcp.md", link + " extra", link + ";", link.replace("https:", "http:"),
+    link.replace("/mcp.md", "/other"), link.replace("47-", "../"), link.replace("studio.", "user@studio.")]) {
+    assert.throws(() => projectFromLink(bad));
+  }
   assert.deepEqual(await readdir(process.env.HOME), []);
   assert.throws(() => project(origin + "/other", "47", fingerprint));
   assert.throws(() => project(origin, "47", "../../elsewhere"));

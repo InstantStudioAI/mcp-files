@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { lstat, mkdir, readFile, writeFile, unlink } from "node:fs/promises";
-import { createInterface } from "node:readline/promises";
 import { ToolError } from "./lib.js";
 
 export function identity(remote, username) {
@@ -15,7 +14,7 @@ export function project(origin, id, fingerprint) {
   const local = ["127.0.0.1", "localhost"].includes(url?.hostname);
   if (!url || url.origin !== origin || !/^[a-z0-9.:-]+$/.test(url.host) || !(url.protocol === "https:" || (local && url.protocol === "http:")) ||
       !/^[1-9][0-9]*$/.test(id) || !Number.isSafeInteger(Number(id)) || !/^[a-f0-9]{24}$/.test(fingerprint)) {
-    throw new ToolError("Use the exact setup command from your team's Presentations page.");
+    throw new ToolError("Use the original setup prompt from Presentations.");
   }
   const name = "team-" + id + "-" + fingerprint;
   const root = join(homedir(), "InstantStudio", "presentations", name);
@@ -38,7 +37,7 @@ export async function checkApproval(profile) {
     const stat = await lstat(profile.approval);
     if (stat.isFile() && stat.uid === process.getuid() && !(stat.mode & 0o077) &&
         await readFile(profile.approval, "utf8") === JSON.stringify(profile)) return;
-  } catch { /* Setup is only available interactively, never through MCP. */ }
+  } catch { /* Setup is separate from the workspace MCP server. */ }
   throw new ToolError("This workspace is not connected. Use the team's Presentations page to connect it.");
 }
 
@@ -124,6 +123,14 @@ export async function revoke(profile, version) {
   }
 }
 
+// The URL identifies the requested project. It is not a credential. Project
+// trust, the signed-in account and the authenticated Git handshake still apply.
+export function projectFromLink(link) {
+  const match = /^(https?:\/\/[a-z0-9.:-]+)\/mcp\.md#presentations-([1-9][0-9]*)-([a-f0-9]{24})$/.exec(link);
+  if (!match) throw new ToolError("Use the complete link from the user's Presentations prompt.");
+  return project(match[1], match[2], match[3]);
+}
+
 export async function setup(profile, version, disconnect) {
   if (process.platform === "win32") throw new ToolError("Use Git on macOS or Linux.");
   if (disconnect) {
@@ -131,20 +138,7 @@ export async function setup(profile, version, disconnect) {
     console.log("Disconnected. Close the project. Local drafts and changed configuration files remain. Existing Git access expires within 15 minutes.");
     return;
   }
-  if (!process.stdin.isTTY || !process.stdout.isTTY) throw new ToolError("Run setup yourself in an interactive terminal.");
-  console.log([
-    "Instant Studio Presentations · Team " + profile.id + " on " + profile.origin,
-    "Private project: " + profile.root,
-    "Allow Codex and Claude Code in this project to clone all team drafts and history, renew Git access, fetch, edit, commit, push and verify requested private draft changes?",
-    "This project preapproves deck_git_prepare, deck_git_authorize, deck_git_connect and deck_git_push. No global permissions change.",
-    "Publishing, withdrawing and sending require separate approval. Local files remain after disconnect."
-  ].join("\n"));
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    if (await rl.question("Type connect to approve, or press Enter to cancel: ") !== "connect") return;
-  } finally { rl.close(); }
   await install(profile, version);
-  console.log("Open this folder in Codex or Claude Code and sign in to studio-presentations with the same account:\n" + profile.root);
-  console.log("Disconnect: npx -y @instantstudio/mcp-files@" + version + " disconnect " +
-    [profile.origin, profile.id, profile.fingerprint].join(" "));
+  console.log(JSON.stringify({ directory: profile.root, team_id: Number(profile.id),
+    next: "Open this project in Codex or Claude Code. Review initial trust prompts and sign in to studio-presentations with the same account. Reopen this folder for future edits." }));
 }
