@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mkdtemp, mkdir, rm, readFile, writeFile, readdir } from "node:fs/promises";
-import { project, projectFromLink, identity, install, revoke, checkApproval } from "../src/project.js";
+import { project, identity, install, revoke, checkApproval } from "../src/project.js";
 import { connectGit, prepareGit } from "../src/deck-git.js";
 import { push } from "../src/workspace.js";
 
@@ -29,17 +29,14 @@ async function fixture(t) {
   return project(origin, "47", fingerprint);
 }
 
-test("setup accepts only the project link and refuses unrelated paths or workspace takeover", { skip }, async t => {
+test("setup needs the signed-in workspace and refuses unrelated paths or workspace takeover", { skip }, async t => {
   const profile = await fixture(t);
-  const child = spawnSync(process.execPath, [server, "presentations", origin, "47", fingerprint],
-    { encoding: "utf8", input: "" });
-  assert.equal(child.status, 1);
-  assert.match(child.stderr, /Presentations prompt/);
-  const link = origin + "/mcp.md#presentations-47-" + fingerprint;
-  assert.deepEqual(projectFromLink(link), profile);
-  for (const bad of [origin + "/mcp.md", link + " extra", link + ";", link.replace("https:", "http:"),
-    link.replace("/mcp.md", "/other"), link.replace("47-", "../"), link.replace("studio.", "user@studio.")]) {
-    assert.throws(() => projectFromLink(bad));
+  for (const args of [[origin + "/mcp.md"], [origin], [origin, "47"], [origin, "0", fingerprint],
+    [origin + "/mcp.md", "47", fingerprint], [origin, "47", fingerprint + ";"],
+    [origin + "?team=47", "47", fingerprint], [origin, "47", fingerprint, "extra"]]) {
+    const child = spawnSync(process.execPath, [server, "presentations", ...args], { encoding: "utf8", input: "" });
+    assert.equal(child.status, 1);
+    assert.match(child.stderr, /whoami|Invalid project origin/);
   }
   assert.deepEqual(await readdir(process.env.HOME), []);
   assert.throws(() => project(origin + "/other", "47", fingerprint));
@@ -48,6 +45,26 @@ test("setup accepts only the project link and refuses unrelated paths or workspa
   await mkdir(profile.root, { recursive: true, mode: 0o700 });
   await assert.rejects(install(profile, "0.5.0"));
   await assert.rejects(checkApproval(profile));
+});
+
+test("one site keeps each signed-in account and team separate across setup and disconnect", { skip }, async t => {
+  const first = await fixture(t);
+  const second = project(origin, "47", identity(remote_url, "decks-32"));
+  const third = project(origin, "48", identity(remote_url.replace("/47/", "/48/"), username));
+  function run(action, profile) {
+    const child = spawnSync(process.execPath, [server, action, origin, profile.id, profile.fingerprint],
+      { encoding: "utf8", input: "" });
+    assert.equal(child.status, 0, child.stderr);
+    return child.stdout;
+  }
+  for (const profile of [first, second, third, first]) {
+    assert.equal(JSON.parse(run("presentations", profile)).directory, profile.root);
+    await checkApproval(profile);
+  }
+  run("disconnect", second);
+  await assert.rejects(checkApproval(second));
+  await checkApproval(first);
+  await checkApproval(third);
 });
 
 test("approval persists only for the selected project and four Git tools", { skip }, async t => {
@@ -60,12 +77,14 @@ test("approval persists only for the selected project and four Git tools", { ski
   const codex = await read(".codex/config.toml");
   const claude = JSON.parse(await read(".claude/settings.local.json"));
   const tools = ["deck_git_prepare", "deck_git_connect", "deck_git_push", "deck_git_authorize"];
+  assert.ok(codex.includes('[mcp_servers.instantstudio]\nurl = "' + origin + '/mcp"'));
+  assert.ok(claude.permissions.allow.includes("mcp__instantstudio__deck_git_authorize"));
   assert.equal(codex.match(/approval_mode = "approve"/g).length, 4);
   assert.deepEqual(claude.permissions.allow.map(x => x.split("__").at(-1)), tools);
   for (const name of tools) assert.ok(codex.includes(".tools." + name + "]"));
   assert.doesNotMatch(codex + JSON.stringify(claude), /deck_release|upload_file|Bash|sandbox_mode|password/);
   const servers = JSON.parse(await read(".mcp.json")).mcpServers;
-  assert.equal(servers["studio-presentations"].url, origin + "/mcp");
+  assert.equal(servers["instantstudio"].url, origin + "/mcp");
   const args = servers["studio-drafts"].args;
   assert.deepEqual(args.slice(2), ["workspace", origin, "47", fingerprint]);
   const response = spawnSync(process.execPath, [server, ...args.slice(2)], { encoding: "utf8",

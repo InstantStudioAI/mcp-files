@@ -6,8 +6,9 @@ All notable changes are documented here. This project follows
 ## 0.5.0 (unreleased)
 
 - Add optional project setup for native Git editing in Codex and Claude Code.
-  One local approval covers the complete private draft workflow for a specific
-  origin, team and account. Existing manual connections and uploads still work.
+  The shared setup guide uses MCP after sign-in to select the account and team.
+  One local approval covers that workspace's private draft workflow.
+  Existing manual connections and uploads still work.
 
 ## 0.4.0 — 2026-12-29
 
