@@ -3,6 +3,8 @@ import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { lstat, mkdir } from "node:fs/promises";
+import { sync } from "./workspace.js";
+import { identity, checkApproval } from "./project.js";
 import { ToolError } from "./lib.js";
 
 // Opt-in for the internal pilot. The upload host allowlist is unrelated.
@@ -69,13 +71,19 @@ function quote(value) {
   return "'" + value.replaceAll("'", "'\\''") + "'";
 }
 
-export async function connectGit({ challenge, remote_url, username, expires_at, team_id }) {
+export async function connectGit({ challenge, remote_url, username, expires_at, team_id }, profile) {
   const entry = pending.get(challenge);
   if (!entry) throw new ToolError("Unknown or expired challenge. Start again with deck_git_prepare.");
   if (origin() !== entry.host || !Number.isSafeInteger(team_id) || team_id < 1 ||
       remote_url !== entry.host + "/deck-git/" + team_id + "/drafts.git" ||
       typeof username !== "string" || !/^decks-[1-9][0-9]*$/.test(username)) {
     throw new ToolError("Unexpected Git origin, account or team. Check the Toolkit connection.");
+  }
+  if (profile) {
+    await checkApproval(profile);
+    if (remote_url !== profile.remote || identity(remote_url, username) !== profile.fingerprint) {
+      throw new ToolError("Sign in with the account and team used to set up this project.");
+    }
   }
   const seconds = Math.min(900, Math.floor((Date.parse(expires_at) - Date.now()) / 1000));
   if (!Number.isFinite(seconds) || seconds < 1) throw new ToolError("Expired Git access. Start again with deck_git_prepare.");
@@ -99,6 +107,7 @@ export async function connectGit({ challenge, remote_url, username, expires_at, 
   // helpers first to prevent a system keychain storing the temporary password.
   const options = ["credential.helper=", "credential.helper=cache --socket=" + quote(socket),
     "credential.useHttpPath=true", "credential.username=" + username, "http.followRedirects=false"];
+  if (profile) return sync(profile, { remote_url, username, team_id, expires_at }, options);
   const command = ["git clone", ...options.map((s) => "--config " + quote(s)), "--", quote(remote_url)].join(" ");
   return { clone_command: command, expires_at, team_id, drafts: "decks/<portfolio-uuid>/<deck-uuid>.html",
     preview_url: entry.host + "/decks/<deck-uuid>/preview",

@@ -8,6 +8,8 @@
 // npx-distributed, filesystem-touching helper auditable and its cold start fast.
 
 import { connectGit, prepareGit, deckGitTools } from "./deck-git.js";
+import { project, setup, checkApproval } from "./project.js";
+import { pushTool, push } from "./workspace.js";
 import { createInterface } from "node:readline";
 import { readFileSync } from "node:fs";
 import { uploadFile, hostAllowlistConfigured, ToolError } from "./lib.js";
@@ -17,8 +19,26 @@ const SERVER_INFO = { name: "instantstudio-files", version };
 // Echoed back to the client on initialize; used only if the client omits its own.
 const FALLBACK_PROTOCOL = "2025-06-18";
 
+const [action, ...params] = process.argv.slice(2);
+let profile;
+if (["presentations", "disconnect", "workspace"].includes(action)) {
+  try {
+    if (params.length !== 3) throw new ToolError("Use the setup command from Presentations.");
+    profile = project(...params);
+    if (action !== "workspace") {
+      await setup(profile, version, action === "disconnect");
+      process.exit(0);
+    }
+    await checkApproval(profile);
+    process.env.INSTANTSTUDIO_DECKS_ORIGIN = profile.origin;
+  } catch (e) {
+    console.error(e instanceof ToolError ? e.message : "Could not open this project. Check the directory and permissions.");
+    process.exit(1);
+  }
+}
+
 // One-time hardening advisory (stderr only — never the protocol channel on stdout).
-if (!hostAllowlistConfigured()) {
+if (!profile && !hostAllowlistConfigured()) {
   process.stderr.write(
     "[instantstudio-files] no INSTANTSTUDIO_FILES_ALLOWED_HOSTS set — uploading only to https URLs (or " +
     "localhost). Set it to pin the allowed upload host(s) for stronger protection.\n"
@@ -26,7 +46,10 @@ if (!hostAllowlistConfigured()) {
 }
 
 const deckGitEnabled = Boolean(process.env.INSTANTSTUDIO_DECKS_ORIGIN);
-const TOOLS = [
+const TOOLS = profile ? [
+  deckGitTools[0], { ...deckGitTools[1], description: "Connect the enrolled account and team. Clone the private team history once or fetch and fast-forward a clean checkout. Preserve local work." },
+  pushTool
+] : [
   {
     name: "upload_file",
     description:
@@ -66,8 +89,13 @@ function replyError(id, code, message) {
 }
 
 async function runTool(name, args) {
+  if (profile) {
+    await checkApproval(profile);
+    if (!TOOLS.some(t => t.name === name)) throw new ToolError("Unknown workspace tool.");
+    if (name === "deck_git_push") return push(profile, args.commit);
+  }
   if (deckGitEnabled && name === "deck_git_prepare") return prepareGit();
-  if (deckGitEnabled && name === "deck_git_connect") return connectGit(args);
+  if (deckGitEnabled && name === "deck_git_connect") return connectGit(args, profile);
   switch (name) {
     case "upload_file":
       return uploadFile(args?.path, args?.upload_url, args?.lookup_url);

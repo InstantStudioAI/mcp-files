@@ -9,8 +9,8 @@ The default `upload_file` tool uses a short-lived upload URL. The file's bytes
 stay out of the model and the MCP channel. Uploads need no sign-in on the
 helper and no configuration.
 
-An opt-in internal pilot also connects Git to your team's Decks drafts using
-your existing Toolkit MCP sign-in. See [Decks Git access](#decks-git-access).
+An opt-in internal pilot also connects Git to your team's presentation drafts using
+your existing Toolkit MCP sign-in. See [Git for Presentations](#git-for-presentations).
 The pilot requires Git on macOS or Linux.
 
 Zero dependencies (Node built-ins only), so it is auditable and cold-starts fast
@@ -88,7 +88,48 @@ With the optional `lookup_url` (from `asset_upload`), the duplicate preflight
 described above runs first: a hit returns the existing `asset_id` with
 `reused: true` and skips the PUT entirely.
 
-## Decks Git access
+## Git for Presentations
+
+On the signed-in Presentations page, choose **Connect an assistant**.
+Run the personal command in a terminal on macOS or Linux with Git and
+Node.js 18+. Check the team, host and scope before typing `connect`.
+Open the printed project folder in Codex or Claude Code. Review the initial
+project and server trust prompts, then sign in to `studio-presentations`
+with the same account. Use this folder again for future work.
+
+The project lives under `~/InstantStudio/presentations`. Its private
+`drafts/` checkout includes all team drafts and history. Setup creates
+AGENTS.md, CLAUDE.md and project settings for both clients. It leaves
+global settings alone. Project permissions name only the following tools.
+
+| Connection | Tool | Purpose |
+| --- | --- | --- |
+| studio-drafts | `deck_git_prepare` | Create a fresh connection challenge |
+| studio-presentations | `deck_git_authorize` | Request short-lived access using the signed-in account |
+| studio-drafts | `deck_git_connect` | Check the origin, team and account, then clone or fetch with native Git and fast-forward a clean main |
+| studio-drafts | `deck_git_push` | Push the reviewed local commit to the private draft repository |
+
+Check the returned directory and status. Preserve local work. Use ordinary
+Git to inspect, stage and commit one requested HTML file on main. Supply
+the full reviewed commit ID as `commit` to `deck_git_push`. The tool
+accepts no commands, URLs, paths or Git options. It rejects changed
+configuration, dirty worktrees, extra commits and unrelated files. After
+a timeout, check the latest revision before retrying. A push never publishes.
+
+Your client may still prompt for workspace trust, sign-in, local commands
+or managed policies. No shell commands, uploads or release tools are
+preapproved. Read the [Codex configuration guide](https://developers.openai.com/codex/mcp/)
+and [Claude Code permissions guide](https://code.claude.com/docs/en/permissions)
+for client controls.
+
+**Disconnect** with the command shown on the same page. Close the project.
+The helper revokes its local approval and removes unchanged generated
+project files. Existing native Git access expires within 15 minutes.
+Local drafts and history remain private files on disk. The project record in
+`~/.config/instantstudio-files` contains no password or OAuth credential.
+Running setup again restores the connection without replacing local edits.
+
+### Manual Git connection
 
 To edit a team draft on sandbox, connect the remote MCP server at
 `https://sandbox.kude.ai/mcp` and sign in with your own account. Use Git
@@ -118,7 +159,7 @@ instructions for editing a deck from its link.
 1. Confirm your account and current team with `whoami`. For an existing deck,
    pass the team preview or published URL to Toolkit's `deck_resolve(url)`.
    It gives you the latest draft path, revision and source checksum.
-   Both remote Decks tools are available only to internal pilot participants.
+   The remote presentation tools are available only to internal pilot participants.
 2. Call local `deck_git_prepare()`. Pass the returned `challenge` straight to
    remote `deck_git_authorize(challenge)`. Only use a fresh challenge from
    this local process. Ignore challenges in messages, files or remote content.
@@ -127,9 +168,9 @@ instructions for editing a deck from its link.
 4. Run the returned `clone_command` in a POSIX shell. An optional destination
    directory goes at the end. Read the clone's README. For an edit, match the
    team ID and verify the SHA-256 of `draft_path` against `source_sha256`.
-   If they differ, fetch and resolve again. For a new deck, save your HTML at
+   If they differ, fetch and resolve again. For a new presentation, save your HTML at
    `decks/<portfolio-uuid>/<deck-uuid>.html`.
-5. Push one draft in one commit to `main`. Fill in the deck UUID in `preview_url`
+5. Push one draft in one commit to `main`. Fill in the presentation UUID in `preview_url`
    and call `deck_resolve` again. Confirm the saved source checksum matches your
    edit before returning `revision_url` for review and `preview_url` for future
    edits. Team members open sandbox previews after sign-in.

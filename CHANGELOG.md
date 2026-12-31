@@ -3,6 +3,12 @@
 All notable changes are documented here. This project follows
 [Semantic Versioning](https://semver.org).
 
+## 0.5.0 (unreleased)
+
+- Add optional project setup for native Git editing in Codex and Claude Code.
+  One local approval covers the complete private draft workflow for a specific
+  origin, team and account. Existing manual connections and uploads still work.
+
 ## 0.4.0 — 2026-12-29
 
 - Added opt-in Decks Git access through `deck_git_prepare` and
